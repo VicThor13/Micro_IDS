@@ -57,11 +57,12 @@ def generate_dashboard():
     Génère l'interface graphique du Dashboard à l'aide de Rich
     """
     # 1. Dashboard
-    table = Table(title="📊 Flux de Trafic en Direct", expand=True)
-    table.add_column("Horodatage", justify="center", style="cyan", no_wrap=True)
-    table.add_column("Source", justify="center", style="magenta")
-    table.add_column("Sévérité", justify="center")
-    table.add_column("Description / Requête", style="white")
+    table = Table(title="📊 Live Traffic / Trafic en direct", expand=True)
+    table.add_column("Time\nHorodatage", justify="center", style="cyan", no_wrap=True)
+    table.add_column("Source", justify="center", style="magenta", no_wrap=True)
+    table.add_column("Severity\nSévérité", justify="center", no_wrap=True)
+    # One line per event, so that the newest ones always stay on screen
+    table.add_column("Description / Request\nDescription / Requête", style="white", no_wrap=True, overflow="ellipsis", ratio=1)
 
     last_alert = "No critical alert so far.\nAucune alerte critique pour le moment."
     alert_style = "green"
@@ -77,8 +78,9 @@ def generate_dashboard():
             alert_style = "bold red"
         elif status == "WARNING":
             status_render = "[bold orange3]WARNING[/bold orange3]"
-            last_alert = f"⚠️ SUSPICIOUS BEHAVIOR / COMPORTEMENT SUSPECT\n{msg}"
-            if alert_style != "bold red": # dont overwrite on a crtic alert
+            # Do not overwrite a critical alert
+            if alert_style != "bold red":
+                last_alert = f"⚠️ SUSPICIOUS BEHAVIOR / COMPORTEMENT SUSPECT\n{msg}"
                 alert_style = "bold orange3"
         else:
             status_render = "[green]INFO[/green]"
@@ -116,7 +118,7 @@ def handle_client(conn, addr, live):
     elif status == "WARNING":
         event_data = (timestamp, f"{client_ip}:{addr[1]}", "WARNING", f"{message} -> {first_line}")
     else:
-        event_data = (timestamp, f"{client_ip}:{addr[1]}", "INFO", f"Standard request / Requête standard : {first_line}")
+        event_data = (timestamp, f"{client_ip}:{addr[1]}", "INFO", first_line)
 
     # Local list adding
     recent_events.append(event_data)
