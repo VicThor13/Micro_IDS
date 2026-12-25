@@ -86,6 +86,16 @@ def main():
     results.append(("hostile text in the dashboard", "DISPLAYED", got))
     ids.recent_events.clear()
 
+    # Alerts are shown in English first, then in French.
+    ids.ip_history.clear()
+    send("/d?f=../../etc/passwd")
+    screen = io.StringIO()
+    Console(file=screen, width=80).print(ids.generate_dashboard())
+    text = screen.getvalue()
+    english, french = text.find("CRITICAL ALERT"), text.find("ALERTE MAXIMALE")
+    results.append(("bilingual alert", True, 0 <= english < french and "/etc/passwd" in text[french:]))
+    ids.recent_events.clear()
+
     # A client that resets the connection must not kill the server.
     ids.ip_history.clear()
     c = socket.create_connection((ids.HOST, ids.PORT))

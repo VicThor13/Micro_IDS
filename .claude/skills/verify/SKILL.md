@@ -6,7 +6,7 @@ description: Check that Micro-IDS still detects attacks end to end. Use after an
 # Verify Micro-IDS
 
 1. Install once: `pip install -r requirements.txt`
-2. Run `python tests/verify.py` (`python3` on Linux). It starts the real server on a free local port, sends real requests and prints `SCORE x/16`. Exit code 0 means every case passes.
+2. Run `python tests/verify.py` (`python3` on Linux). It starts the real server on a free local port, sends real requests and prints `SCORE x/17`. Exit code 0 means every case passes.
 3. For each FAIL, find the cause in `micro_ids.py`. Do not special-case the test strings: a fix must also catch variants of the same attack.
 4. If the dashboard code changed, also start `python micro_ids.py` and look at it. The script only checks that hostile text does not break rendering.
 
