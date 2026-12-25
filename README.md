@@ -13,7 +13,7 @@ The project is structured around two main detection engines:
 
 2. **Signature Analysis (HTTP Payload Inspection):**
    - **SQL Injection (SQLi):** Scans and detects malicious patterns and keywords (`SELECT...FROM`, `OR 1=1`).
-   - **Path Traversal:** Blocks attempts to read local system files (`../`, `/etc/passwd`).
+   - **Path Traversal:** Detects attempts to read local system files (`../`, `/etc/passwd`).
    - **Reconnaissance:** Identifies automated vulnerability scanners looking for sensitive directories (`.env`, `wp-admin`).
 
 ---
@@ -78,6 +78,12 @@ curl -s "$T/accueil"
 curl -s "$T/download?file=../../../../etc/passwd"
 for i in {1..7}; do curl -s "$T/test"; done
 ```
+
+---
+
+## ✅ Tests
+
+`python tests/verify.py` starts the real server on a free local port, sends real requests (encoded attacks, brute force, hostile text, silent client) and prints a score. The threat model is in [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
 
