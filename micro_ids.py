@@ -1,6 +1,8 @@
 import socket
 from datetime import datetime, timedelta
 import os
+import re
+from urllib.parse import unquote_plus
 
 # Rich design
 from rich.console import Console
@@ -8,12 +10,15 @@ from rich.table import Table
 from rich.panel import Panel
 from rich.live import Live
 from rich.layout import Layout
+from rich.markup import escape
 
 # Configuration
 HOST = '127.0.0.1'
 PORT = 8080
 MAX_ATTEMPTS = 5
 TIME_WINDOW_SECONDS = 10
+CLIENT_TIMEOUT_SECONDS = 1 # A silent client must not block the others
+MAX_EVENTS = 100 # The dashboard shows the last 10
 
 # Script Memory
 ip_history = {}
@@ -34,8 +39,10 @@ def check_brute_force(ip):
     return False
 
 def inspect_payload(payload):
+    # Decode twice: attackers hide payloads behind single or double URL encoding
+    payload = unquote_plus(unquote_plus(payload))
     payload_upper = payload.upper()
-    if "SELECT" in payload_upper and "FROM" in payload_upper:
+    if re.search(r"\bSELECT\b[\s\S]+?\bFROM\b", payload_upper):
         return "CRITICAL", "Injection SQL (SELECT...FROM)"
     if "OR 1=1" in payload_upper or "' OR '" in payload_upper:
         return "CRITICAL", "Injection SQL (OR 1=1)"
@@ -62,6 +69,7 @@ def generate_dashboard():
     # Displays the last 10 events
     for event in recent_events[-10:]:
         timestamp, src, status, msg = event
+        msg = escape(msg) # Network text must not be read as Rich markup
         
         if status == "CRITICAL":
             status_render = "[bold red]CRITICAL[/bold red]"
@@ -85,6 +93,41 @@ def generate_dashboard():
     )
     return layout
 
+def handle_client(conn, addr, live):
+    client_ip = addr[0]
+    conn.settimeout(CLIENT_TIMEOUT_SECONDS)
+    data = conn.recv(1024)
+    if not data:
+        return
+
+    payload = data.decode('utf-8', errors='ignore')
+    first_line = payload.split('\n')[0].strip()
+    timestamp = datetime.now().strftime('%H:%M:%S')
+
+    # Analyses
+    is_brute_forcing = check_brute_force(client_ip)
+    status, message = inspect_payload(payload)
+
+    # Event registering logic: a critical attack always wins over the brute-force alert
+    if status == "CRITICAL":
+        event_data = (timestamp, f"{client_ip}:{addr[1]}", "CRITICAL", f"{message} -> {first_line}")
+    elif is_brute_forcing:
+        event_data = (timestamp, client_ip, "WARNING", f"Brute-force détecté ({len(ip_history[client_ip])} req/{TIME_WINDOW_SECONDS}s)")
+    elif status == "WARNING":
+        event_data = (timestamp, f"{client_ip}:{addr[1]}", "WARNING", f"{message} -> {first_line}")
+    else:
+        event_data = (timestamp, f"{client_ip}:{addr[1]}", "INFO", f"Requête standard : {first_line}")
+
+    # Local list adding
+    recent_events.append(event_data)
+    del recent_events[:-MAX_EVENTS]
+
+    # Console update
+    live.update(generate_dashboard())
+
+    response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nEvenement traite."
+    conn.sendall(response.encode('utf-8'))
+
 def start_ids():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -99,39 +142,11 @@ def start_ids():
         with Live(generate_dashboard(), refresh_per_second=2) as live:
             while True:
                 conn, addr = s.accept()
-                client_ip = addr[0]
-                
-                with conn:
-                    data = conn.recv(1024)
-                    if not data:
-                        continue
-                        
-                    payload = data.decode('utf-8', errors='ignore')
-                    first_line = payload.split('\n')[0].strip()
-                    timestamp = datetime.now().strftime('%H:%M:%S')
-                    
-                    # Analyses
-                    is_brute_forcing = check_brute_force(client_ip)
-                    status, message = inspect_payload(payload)
-                    
-                    # Event registering logic
-                    if is_brute_forcing:
-                        event_data = (timestamp, client_ip, "WARNING", f"Brute-force détecté ({len(ip_history[client_ip])} req/{TIME_WINDOW_SECONDS}s)")
-                    elif status == "CRITICAL":
-                        event_data = (timestamp, f"{client_ip}:{addr[1]}", "CRITICAL", f"{message} -> {first_line}")
-                    elif status == "WARNING":
-                        event_data = (timestamp, f"{client_ip}:{addr[1]}", "WARNING", f"{message} -> {first_line}")
-                    else:
-                        event_data = (timestamp, f"{client_ip}:{addr[1]}", "INFO", f"Requête standard : {first_line}")
-                    
-                    # Local list adding
-                    recent_events.append(event_data)
-                    
-                    # Console update
-                    live.update(generate_dashboard())
-                    
-                    response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nEvenement traite."
-                    conn.sendall(response.encode('utf-8'))
+                try:
+                    with conn:
+                        handle_client(conn, addr, live)
+                except OSError:
+                    continue # Silent or disconnected client
 
 if __name__ == "__main__":
     try:
