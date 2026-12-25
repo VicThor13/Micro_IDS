@@ -96,6 +96,27 @@ def main():
     results.append(("bilingual alert", True, 0 <= english < french and "/etc/passwd" in text[french:]))
     ids.recent_events.clear()
 
+    # A later warning must not replace a critical alert in the banner.
+    ids.ip_history.clear()
+    send("/d?f=../../etc/passwd")
+    send("/wp-admin/")
+    screen = io.StringIO()
+    Console(file=screen, width=100, height=30).print(ids.generate_dashboard())
+    banner = screen.getvalue().split("SOC Alert Center")[-1]
+    results.append(("critical alert stays in the banner", True, "CRITICAL ALERT" in banner and "/etc/passwd" in banner))
+    ids.recent_events.clear()
+
+    # In a small window full of long requests, the newest one is still visible.
+    for i in range(10):
+        ids.ip_history.clear()
+        send(f"/last{i}?" + "a" * 300)
+    screen = io.StringIO()
+    Console(file=screen, width=80, height=24).print(ids.generate_dashboard())
+    rows = [line for line in screen.getvalue().splitlines() if "/last9" in line]
+    visible = bool(rows) and all(text in rows[0] for text in (*ids.recent_events[-1][:2], "INFO"))
+    results.append(("newest request fully described in a small window", True, visible))
+    ids.recent_events.clear()
+
     # A client that resets the connection must not kill the server.
     ids.ip_history.clear()
     c = socket.create_connection((ids.HOST, ids.PORT))
