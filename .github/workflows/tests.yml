@@ -1,0 +1,40 @@
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python tests/verify.py
+      - name: Dashboard displays real requests
+        shell: python
+        run: |
+          import subprocess, sys, time, urllib.request
+          with open("dashboard.log", "wb") as log:
+              ids = subprocess.Popen([sys.executable, "-u", "micro_ids.py"], stdout=log, stderr=log)
+              time.sleep(3)
+              for path in ("/accueil", "/download?file=../../../../etc/passwd", "/[/foo]", "/after"):
+                  urllib.request.urlopen("http://127.0.0.1:8080" + path, timeout=5).read()
+              alive = ids.poll() is None
+              ids.kill()
+              ids.wait()
+          text = open("dashboard.log", encoding="utf-8", errors="replace").read()
+          print(text[-3000:])
+          assert alive, "the program stopped"
+          assert "Traceback" not in text
