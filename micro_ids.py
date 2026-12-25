@@ -43,14 +43,14 @@ def inspect_payload(payload):
     payload = unquote_plus(unquote_plus(payload))
     payload_upper = payload.upper()
     if re.search(r"\bSELECT\b[\s\S]+?\bFROM\b", payload_upper):
-        return "CRITICAL", "Injection SQL (SELECT...FROM)"
+        return "CRITICAL", "SQL injection / Injection SQL (SELECT...FROM)"
     if "OR 1=1" in payload_upper or "' OR '" in payload_upper:
-        return "CRITICAL", "Injection SQL (OR 1=1)"
+        return "CRITICAL", "SQL injection / Injection SQL (OR 1=1)"
     if "../" in payload or "..\\" in payload or "/etc/passwd" in payload:
-        return "CRITICAL", "Path Traversal (Accès fichiers)"
+        return "CRITICAL", "Path traversal / Traversée de répertoires"
     if "WP-ADMIN" in payload_upper or ".ENV" in payload_upper:
-        return "WARNING", "Reconnaissance (Dossier sensible)"
-    return "INFO", "Trafic Normal"
+        return "WARNING", "Reconnaissance: sensitive path / chemin sensible"
+    return "INFO", "Normal traffic / Trafic normal"
 
 def generate_dashboard():
     """
@@ -63,7 +63,7 @@ def generate_dashboard():
     table.add_column("Sévérité", justify="center")
     table.add_column("Description / Requête", style="white")
 
-    last_alert = "Aucune alerte critique pour le moment."
+    last_alert = "No critical alert so far.\nAucune alerte critique pour le moment."
     alert_style = "green"
 
     # Displays the last 10 events
@@ -73,11 +73,11 @@ def generate_dashboard():
         
         if status == "CRITICAL":
             status_render = "[bold red]CRITICAL[/bold red]"
-            last_alert = f"🚨 ALERTE MAXIMALE : {msg} depuis {src}"
+            last_alert = f"🚨 CRITICAL ALERT / ALERTE MAXIMALE - from / depuis {src}\n{msg}"
             alert_style = "bold red"
         elif status == "WARNING":
             status_render = "[bold orange3]WARNING[/bold orange3]"
-            last_alert = f"⚠️ COMPORTEMENT SUSPECT : {msg}"
+            last_alert = f"⚠️ SUSPICIOUS BEHAVIOR / COMPORTEMENT SUSPECT\n{msg}"
             if alert_style != "bold red": # dont overwrite on a crtic alert
                 alert_style = "bold orange3"
         else:
@@ -89,7 +89,7 @@ def generate_dashboard():
     layout = Layout()
     layout.split_column(
         Layout(Panel(table, border_style="blue")),
-        Layout(Panel(last_alert, title="📢 Centre d'Alerte SOC", border_style=alert_style), size=3)
+        Layout(Panel(last_alert, title="📢 SOC Alert Center / Centre d'Alerte SOC", border_style=alert_style), size=5)
     )
     return layout
 
@@ -112,11 +112,11 @@ def handle_client(conn, addr, live):
     if status == "CRITICAL":
         event_data = (timestamp, f"{client_ip}:{addr[1]}", "CRITICAL", f"{message} -> {first_line}")
     elif is_brute_forcing:
-        event_data = (timestamp, client_ip, "WARNING", f"Brute-force détecté ({len(ip_history[client_ip])} req/{TIME_WINDOW_SECONDS}s)")
+        event_data = (timestamp, client_ip, "WARNING", f"Brute force detected / Force brute détectée ({len(ip_history[client_ip])} req/{TIME_WINDOW_SECONDS}s)")
     elif status == "WARNING":
         event_data = (timestamp, f"{client_ip}:{addr[1]}", "WARNING", f"{message} -> {first_line}")
     else:
-        event_data = (timestamp, f"{client_ip}:{addr[1]}", "INFO", f"Requête standard : {first_line}")
+        event_data = (timestamp, f"{client_ip}:{addr[1]}", "INFO", f"Standard request / Requête standard : {first_line}")
 
     # Local list adding
     recent_events.append(event_data)

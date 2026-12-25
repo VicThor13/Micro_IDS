@@ -6,7 +6,7 @@ Single-file Python honeypot with a Rich console dashboard (`micro_ids.py`). Publ
 - Prove detection changes with `python tests/verify.py` and quote the score before and after.
 - Never weaken or delete a case in `tests/verify.py` to raise the score. If a case looks wrong, say so.
 - Standard library plus `rich` only. Must run on Windows and Linux.
-- Code comments and docs in English. The dashboard text is in French today: leave it unless asked.
+- Code comments and docs in English. Alerts are shown in English then French: keep both when you add one.
 - The README must only claim what the code does.
 - Read `docs/SECURITY.md` before changing anything about sockets or detection.
 
